@@ -990,6 +990,11 @@ def main(src, dst):
         cutoff_target = min(cutoff_target, 0.025)
         detour_target = min(detour_target, 1.38)
 
+    if qratio > 0.40 and d50 > 8000.0:
+        coverage_target = max(coverage_target, 0.815)
+    if corr < -0.78 and totalpop > 8.0e6:
+        coverage_target = max(coverage_target, 0.815)
+
     base_count = min(n, max(2, int(np.floor(count_pred + 0.5)) + 10))
     _nb_idx = ptree.query(pts, k=5)[1][:, 1:]
     _nb_med = np.median(pop[_nb_idx], axis=1)
