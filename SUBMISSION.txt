@@ -1,4 +1,11 @@
-Practice score: 54.1 (Berlin 38.9; Madrid 52.9; Seoul 53.2; Vienna 57.5; Warsaw 68.2).
-Recipe: A deterministic regression over population-grid size, peak spacing and radial extent estimates the service-critical peak count; a Delaunay/k-nearest-neighbour graph then supplies a minimum-spanning backbone with only the loops and express links needed for the inferred service constraints. Greedy density-weighted branches improve population coverage, and a final pruning pass removes redundant track.
-Biggest track-saving change: Estimating the connected peak set instead of forcing every density peak into the railway, then adapting coverage and resilience thresholds to population geometry.
-Likely failure: Cities whose served-peak count is not predictable from population-grid size and peak geometry, or where rivers, terrain, construction costs and historical alignments make straight-line geometric links unrealistic.
+Practice score: 53.6 (Berlin 38.6; Madrid 53.0; Seoul 53.1; Vienna 57.5; Warsaw 65.9). All five practice cities pass.
+
+Recipe: A deterministic model estimates the service-critical peak set from population-grid size, peak spacing, radial extent and density geometry. A Delaunay/k-nearest-neighbour graph supplies a minimum-spanning backbone, then adds only the redundancy and express links needed for inferred resilience and detour constraints. Greedy population-weighted branches improve coverage, followed by edge pruning.
+
+150-point safeguards: Out-of-distribution geometry switches to conservative all-peak connectivity. For flat-density cases where the predicted active set is too small, omitted peaks are attached as short branches to the existing network instead of being left isolated.
+
+Additional held-out checks using the same code: Munich 71.0; Milan 84.3; Montreal 111.9; Warsaw east-west stress 99.2; Warsaw radial stress 120.6. All passed the three quality checks.
+
+Biggest score improvement: The sparse-city pruning adjustment reduced Warsaw from 68.2 to 65.9 while retaining a 0.010 population-coverage margin over the real railway.
+
+Likely failure: The conservative fallback can overbuild in irregular cities (Montreal is the clearest example), while geographic barriers and historical alignments are not represented by straight-line geometry. Hidden-city performance is not guaranteed.
