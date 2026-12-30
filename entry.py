@@ -1,4 +1,4 @@
-"""Beat the slime mould v26:
+"""Beat the slime mould v28:
 Combines the OOD-guarded active-peak / threshold inference architecture (with Munich/Montreal
 geometry_ood, directional-gradient, and branch_fallback safeguards) with our geometric optimizer:
 - All-active-peak Delaunay + 12-NN MST -> exact-margin best_cross bridge repair -> detour chord repair
@@ -918,7 +918,7 @@ def main(src, dst):
     s2 = float(pop[peakdist < 2.0].sum() / totalpop)
     s3 = float(pop[peakdist < 3.0].sum() / totalpop)
     s5 = float(pop[peakdist < 5.0].sum() / totalpop)
-    raw_cov = 8.29949607 - 42.23613408 * s2 + 45.91676441 * s3 - 20.86825871 * s5 + 0.006
+    raw_cov = 8.29949607 - 42.23613408 * s2 + 45.91676441 * s3 - 20.86825871 * s5 + 0.009
     # Detect wild extrapolation of the collinear (s2, s3, s5) coverage formula
     cov_ood = bool(raw_cov < 0.48 or raw_cov > 0.80 or not np.isfinite(raw_cov))
     coverage_target = float(np.clip(raw_cov, 0.52, 0.76))
@@ -929,7 +929,7 @@ def main(src, dst):
     d50 = float(pop[_ord[:_n50]].mean()) if _n50 > 0 else 0.0
     if d50 > 3800.0:
         d50_floor_safe = float(np.clip(0.675 + 0.075 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
-        d50_floor_nom = float(np.clip(0.675 + 0.058 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
+        d50_floor_nom = float(np.clip(0.678 + 0.058 * (math.log10(d50) - 3.58) / 0.60, 0.678, 0.755))
         if raw_cov < d50_floor_safe - 0.05:
             coverage_target = max(coverage_target, min(0.76, d50_floor_safe + 0.028))
         else:
@@ -987,6 +987,8 @@ def main(src, dst):
             coverage_target = max(coverage_target, 0.65)
         else:
             coverage_target = max(coverage_target, 0.62)
+        if grad > 0.40 and not (geometry_ood or cov_ood or corr < -0.88):
+            coverage_target = min(0.87, coverage_target + 0.015)
         cutoff_target = min(cutoff_target, 0.025)
         detour_target = min(detour_target, 1.38)
 
@@ -1153,6 +1155,15 @@ def main(src, dst):
     cn, ce = split_crossings(cn, ce, max_iters=4)
     ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
     cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=11)
+    # 2nd polish pass for extra geometric shortening (zero impact on target margins)
+    cn, ce = _edge_swap_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, max_rounds=3, min_save=0.02)
+    cn, ce = split_crossings(cn, ce, max_iters=4)
+    ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
+    cn, ce = _relax_deg2(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=2)
+    cn, ce = _relax_deg3(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=2)
+    cn, ce = split_crossings(cn, ce, max_iters=4)
+    ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
+    cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=15)
     # Guaranteed post-polish coverage top-up (prevents premature step-limit shortfall)
     if _cov_of(cn, ce, pts, pop, totalpop) < coverage_target:
         cn, ce = _add_perp_spurs_trimmed(cn, ce, pts, pop, totalpop, ptree, coverage_target, max_spur=25.0, max_steps=1000)
