@@ -608,7 +608,7 @@ def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpo
 def _tighten_leaves(nodes, edges, protected_set, pts, pop, totalpop, cov_target, iters=11):
     nodes = np.array(nodes, dtype=float).copy()
     edges = list(edges)
-    for _ in range(2):
+    for _ in range(4):
         deg = {}
         for u, v in edges:
             deg[u] = deg.get(u, 0) + 1
@@ -807,7 +807,7 @@ def _edge_swap_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, tot
         for ei in order:
             u, v = edges[ei]
             elen = float(node_dist[u, v])
-            if elen < 1.8:
+            if elen < 1.0:
                 continue
             base_edges = edges[:ei] + edges[ei + 1 :]
             G_base = nx.Graph()
@@ -1026,7 +1026,7 @@ def main(src, dst):
                     pairs.add((a, b))
     except Exception:
         pass
-    _, ind = cKDTree(Q).query(Q, k=min(12, active_count))
+    _, ind = cKDTree(Q).query(Q, k=min(20, active_count))
     for i, row in enumerate(np.atleast_2d(ind)):
         for j in np.atleast_1d(row)[1:]:
             a, b = sorted((active_list[i], active_list[int(j)]))
