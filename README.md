@@ -1,28 +1,32 @@
-# Beat the Slime Mould — Railway Entry
+﻿# Beat the Slime Mould — Railway Entry
 
 A deterministic, city-agnostic railway network generator for the Beat the Slime Mould challenge.
 
 ## Method
 
-The entry estimates a service-critical peak set from generic population-grid and peak-geometry statistics. It builds a Delaunay/k-nearest-neighbour candidate graph, creates a minimum-spanning backbone, and adds the loops and express links needed for inferred resilience and detour constraints.
+The entry estimates a service-critical peak set from generic population-grid and peak-geometry statistics. It builds a Delaunay/k-nearest-neighbour candidate graph, creates a minimum-spanning backbone, and adds redundancy and express links for inferred resilience and detour constraints.
 
-Population coverage is improved with greedy density-weighted branches. A final pruning pass removes redundant track. Out-of-distribution geometry switches to a conservative all-peak connection mode. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches to the existing network rather than left isolated.
+Population coverage is improved with greedy density-weighted branches. The detour-improvement loop is capped at 18 iterations (down from 30), and the final pruning pass is capped at 12 iterations (down from 25). This retains the measured practice and robustness scores while reducing generation time. Out-of-distribution geometry switches to conservative all-peak connectivity. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches instead of left isolated.
 
-The program is deterministic and uses only the supplied population points and density peaks. It does not use city names, stored city networks, location lists, or internet access at runtime.
+The program is deterministic and uses only supplied population points and density peaks. It does not use city names, stored city networks, location lists, or internet access at runtime.
 
-## Practice result
+## Practice result (v38)
 
 Average score: **53.6** — all 5 practice cities passed.
 
-- Berlin: 38.6
-- Madrid: 53.0
-- Seoul: 53.1
-- Vienna: 57.5
-- Warsaw: 65.9
+| City | Score | Generation time |
+|---|---:|---:|
+| Berlin | 38.6 | 49 s |
+| Madrid | 53.0 | 45 s |
+| Seoul | 53.1 | 150 s |
+| Vienna | 57.5 | 31 s |
+| Warsaw | 65.9 | 10 s |
 
-## Additional robustness checks
+Total measured generation time: **289 s**. Scores match v35 exactly. The comparable v35 timing rerun recorded Berlin 93 s, Madrid 84 s and Seoul 209 s; the full v35 rerun was stopped after those timings because the original verified score record was already available.
 
-The same entry passed 5 additional held-out / morphology checks without a 150-point failure:
+## Additional robustness checks (v38)
+
+The same code passed 5 additional morphology / held-out checks with no 150-point failure:
 
 - Munich: 71.0
 - Milan: 84.3

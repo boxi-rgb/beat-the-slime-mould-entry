@@ -1,4 +1,4 @@
-import json,sys,math
+﻿import json,sys,math
 import numpy as np
 import networkx as nx
 from scipy.spatial import cKDTree,Delaunay
@@ -97,7 +97,7 @@ def main(src,dst):
   else:break
   H.add_edge(a,b,weight=w)
  protected_list=sorted(protected)
- for _ in range(30):
+ for _ in range(18):
   D=dict(nx.all_pairs_dijkstra_path_length(H,weight="weight"))
   ratios=[D[i][j]/max(1e-9,float(np.linalg.norm(P[i]-P[j]))) for ii,i in enumerate(protected_list) for j in protected_list[ii+1:]]
   if float(np.mean(ratios))<=detour_target:break
@@ -171,7 +171,7 @@ def main(src,dst):
   cov=float(pop[near].sum()/totalpop)
   return total,cov,float(np.mean(dets)),cut/total
  # Remove the longest edge whenever all three constraints still hold.
- for _ in range(25):
+ for _ in range(12):
   removed=False
   cand=sorted(list(G.edges(data=True)),key=lambda z:(-z[2]["weight"],z[0],z[1]))
   for u,v,z in cand:
