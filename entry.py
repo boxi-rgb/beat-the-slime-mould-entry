@@ -914,7 +914,7 @@ def main(src, dst):
     all_peaks_set = set(range(n))
     Q = P[active_list]
 
-    # Build Delaunay + 12-NN candidate graph on active peaks
+    # Build Delaunay + 16-NN candidate graph on active peaks
     pairs = set()
     try:
         for tri in Delaunay(Q).simplices:
@@ -924,7 +924,7 @@ def main(src, dst):
                     pairs.add((a, b))
     except Exception:
         pass
-    _, ind = cKDTree(Q).query(Q, k=min(12, active_count))
+    _, ind = cKDTree(Q).query(Q, k=min(16, active_count))
     for i, row in enumerate(np.atleast_2d(ind)):
         for j in np.atleast_1d(row)[1:]:
             a, b = sorted((active_list[i], active_list[int(j)]))

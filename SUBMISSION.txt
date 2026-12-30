@@ -1,4 +1,4 @@
-Practice score: 52.0 (Berlin 37.2; Madrid 51.4; Seoul 50.9; Vienna 55.2; Warsaw 65.1).
+Practice score: 51.9 (Berlin 37.1; Madrid 51.4; Seoul 50.9; Vienna 55.2; Warsaw 65.1).
 Recipe: A deterministic regression over population-grid geometry estimates coverage, detour, cut-off and service-critical peak targets with out-of-distribution guards; a Delaunay/k-nearest-neighbour backbone adds only the loops and express links needed for those constraints, then greedy density-weighted branches (perpendicular-foot spurs and three-row strips) improve coverage before pruning, with the coverage target floored by local density.
-Biggest track-saving change: Relaxing the density-floor slope for the coverage target from 0.075 to 0.0734, cutting Seoul from 51.8 to 50.9 while keeping all five cities beaten.
+Biggest track-saving change: Widening the backbone candidate graph from 12-NN to 16-NN (with the density-floor slope at 0.0734), cutting Berlin from 37.2 to 37.1 while keeping all five cities beaten.
 Likely failure: Cities whose served-peak count or coverage target is not predictable from population geometry, or where rivers, terrain and historical alignments make straight-line links unrealistic; conservative fallbacks can overbuild there.

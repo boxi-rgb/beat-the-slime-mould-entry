@@ -1,19 +1,19 @@
 {
- "score": 52.0,
+ "score": 51.9,
  "beaten": 5,
  "cities": [
   {
    "city": "berlin",
    "name": "Berlin",
-   "score": 37.2,
+   "score": 37.1,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 342.8,
-     "people_near": 0.6496,
-     "mean_detour": 1.4869,
-     "cut_off_share": 0.0204
+     "length_km": 341.7,
+     "people_near": 0.6488,
+     "mean_detour": 1.4725,
+     "cut_off_share": 0.0246
     },
     "real": {
      "length_km": 922.2,
