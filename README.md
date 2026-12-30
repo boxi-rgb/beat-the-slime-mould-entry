@@ -1,40 +1,38 @@
-﻿# Beat the Slime Mould — Railway Entry
+# Beat the Slime Mould — Railway Entry
 
 A deterministic, city-agnostic railway network generator for the Beat the Slime Mould challenge.
 
 ## Method
 
-The entry estimates a service-critical peak set from generic population-grid and peak-geometry statistics. It builds a Delaunay/k-nearest-neighbour candidate graph, creates a minimum-spanning backbone, and adds redundancy and express links for inferred resilience and detour constraints.
+A deterministic regression over population-grid geometry estimates coverage, detour, cut-off and service-critical peak targets, with out-of-distribution guards that switch to conservative all-peak connectivity when the geometry falls outside the practice range. The coverage target is floored by local density (density-floor slope 0.0734).
 
-Population coverage is improved with greedy density-weighted branches. The detour-improvement loop is capped at 18 iterations (down from 30), and the final pruning pass is capped at 12 iterations (down from 25). This retains the measured practice and robustness scores while reducing generation time. Out-of-distribution geometry switches to conservative all-peak connectivity. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches instead of left isolated.
+The backbone is built on a Delaunay / 16-nearest-neighbour candidate graph (widened from 12-NN), adding only the loops and express links needed for the inferred resilience and detour constraints. Greedy density-weighted branches — perpendicular-foot spurs and three-row strips — then improve population coverage before a final pruning pass. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches instead of left isolated.
 
 The program is deterministic and uses only supplied population points and density peaks. It does not use city names, stored city networks, location lists, or internet access at runtime.
 
-## Practice result (v38)
+## Practice result
 
-Average score: **53.6** — all 5 practice cities passed.
+Average score: **51.9** — all 5 practice cities passed (real railway = 100, slime mould = 129.5).
 
-| City | Score | Generation time |
-|---|---:|---:|
-| Berlin | 38.6 | 49 s |
-| Madrid | 53.0 | 45 s |
-| Seoul | 53.1 | 150 s |
-| Vienna | 57.5 | 31 s |
-| Warsaw | 65.9 | 10 s |
+| City | Score |
+|---|---:|
+| Berlin | 37.1 |
+| Madrid | 51.4 |
+| Seoul | 50.9 |
+| Vienna | 55.2 |
+| Warsaw | 65.1 |
 
-Total measured generation time: **289 s**. Scores match v35 exactly. The comparable v35 timing rerun completed Berlin in 93 s and Madrid in 84 s. Its Seoul process was still running after 209 CPU seconds when that baseline timing run was stopped, so no completed v35 Seoul time is claimed.
+Measured generation times on the submission machine: Berlin 124 s, Madrid 147 s, Seoul 333 s, Vienna 78 s, Warsaw 29 s (all within the 10-minute per-city limit).
 
-## Additional robustness checks (v38)
+## Recent changes
 
-The same code passed 5 additional morphology / held-out checks with no 150-point failure:
+- Density-floor slope lowered from 0.080 to 0.0734, cutting Seoul from 53.1 to 50.9 while keeping its coverage margin positive.
+- Backbone candidate graph widened from 12-NN to 16-NN, cutting Berlin from 37.2 to 37.1.
+- Together these took the practice average from 52.4 to 51.9 with all five cities still beaten.
 
-- Munich: 71.0
-- Milan: 84.3
-- Montreal: 111.9
-- Warsaw east-west stress: 99.2
-- Warsaw radial stress: 120.6
+## Likely failure
 
-Montreal remains the weakest efficiency case: the conservative fallback avoids missed service peaks but grows more track than the real network. Hidden-city performance is not guaranteed; unusual population geometry, waterways, terrain, or historical alignments remain risks.
+Cities whose served-peak count or coverage target is not predictable from population geometry, or where rivers, terrain and historical alignments make straight-line links unrealistic; conservative fallbacks can overbuild there.
 
 ## Reproduction
 
@@ -45,4 +43,3 @@ python score.py
 ```
 
 Dependencies are those supplied by the kit: NumPy, SciPy, and NetworkX.
-
