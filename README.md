@@ -1,26 +1,31 @@
-# Beat the slime mould — entry
+# Beat the Slime Mould — Railway Entry
 
-`entry.py` designs a railway from population alone:
-`python entry.py city.json network.json`
+A deterministic, city-agnostic railway network generator for the Beat the Slime Mould challenge.
 
 ## Method
 
-1. Estimate how strict the hidden real railway is likely to be (people near
-   track, detour, cut-off share) from population size, concentration and
-   spread, and set targets with a safety margin.
-2. Build two starting networks: greedy long straight corridors chosen by
-   uncovered population per km, unioned with the Gabriel graph of the peaks;
-   and a Delaunay graph over peaks plus dense-area centres, pruned by
-   coverage loss per km under detour / bridge constraints.
-3. Improve each by deterministic local search (remove / add / bend / move /
-   insert / shortcut), minimising track length plus steep penalties for
-   missing the targets, and keep the better objective.
+The entry estimates the number of service-critical density peaks from generic population-grid and peak-geometry statistics, then selects the densest peaks as its connected terminal set. It builds a Delaunay/k-nearest-neighbour candidate graph, forms a minimum-spanning backbone, and adds only the redundancy and express links needed to meet geometry-derived resilience and detour targets.
 
-Deterministic fixed step counts, no randomness, no internet, no stored
-networks or place lists. Only numpy and scipy.
+Population coverage is improved with greedy density-weighted branch placement. A final edge-pruning pass removes redundant track while preserving the inferred coverage, detour, and single-break isolation limits.
 
-## Practice scores
+The program is deterministic and uses only the supplied population points and density peaks. It does not use city names, stored city networks, location lists, or internet access at runtime.
 
-Independent reimplementation of the published scoring rules (the kit scorer
-was not executed): Berlin 50.1, Madrid 73.6, Seoul 82.4, Vienna 76.1,
-Warsaw 115.2, average 79.5. Real railway = 100.
+## Reproduction
+
+From the challenge kit directory:
+
+```bash
+python score.py
+```
+
+Dependencies are those supplied by the kit: NumPy, SciPy, and NetworkX.
+
+## Practice result
+
+Average score: **54.1**
+
+- Berlin: 38.9
+- Madrid: 52.9
+- Seoul: 53.2
+- Vienna: 57.5
+- Warsaw: 68.2

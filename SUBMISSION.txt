@@ -1,0 +1,4 @@
+Practice score: 54.1 (Berlin 38.9; Madrid 52.9; Seoul 53.2; Vienna 57.5; Warsaw 68.2).
+Recipe: A deterministic regression over population-grid size, peak spacing and radial extent estimates the service-critical peak count; a Delaunay/k-nearest-neighbour graph then supplies a minimum-spanning backbone with only the loops and express links needed for the inferred service constraints. Greedy density-weighted branches improve population coverage, and a final pruning pass removes redundant track.
+Biggest track-saving change: Estimating the connected peak set instead of forcing every density peak into the railway, then adapting coverage and resilience thresholds to population geometry.
+Likely failure: Cities whose served-peak count is not predictable from population-grid size and peak geometry, or where rivers, terrain, construction costs and historical alignments make straight-line geometric links unrealistic.
