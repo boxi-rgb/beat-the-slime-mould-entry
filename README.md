@@ -8,27 +8,28 @@ A deterministic regression over population-grid geometry estimates coverage, det
 
 Two high-density coverage guards raise the coverage floor to 0.815 for unseen-city shapes the regression tends to under-cover: a flat peak-density profile (10th/90th percentile peak-density ratio above 0.40) combined with dense populated cells (mean top-half cell population above 8,000), or a strongly centre-concentrated large city (peak-density/distance correlation below −0.78 and population above 8 million). Neither guard triggers on the five practice cities, so the practice score is unchanged; they only add coverage where a dense unseen city would otherwise risk missing the people-near test.
 
-The backbone is built on a Delaunay / 12-nearest-neighbour candidate graph, adding only the loops and express links needed for the inferred resilience and detour constraints. Greedy density-weighted branches — perpendicular-foot spurs and three-row strips — then improve population coverage before a final pruning pass. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches instead of left isolated.
+The backbone is built on a Delaunay / 16-nearest-neighbour candidate graph, adding only the loops and express links needed for the inferred resilience and detour constraints. Greedy density-weighted branches — perpendicular-foot spurs and three-row strips — then improve population coverage before a final pruning pass. When the density profile is unusually flat and the estimated connected set is small, omitted peaks are attached as short branches instead of left isolated.
 
 The program is deterministic and uses only supplied population points and density peaks. It does not use city names, stored city networks, location lists, or internet access at runtime.
 
 ## Practice result
 
-Average score: **52.4** — all 5 practice cities passed (real railway = 100, slime mould = 129.5).
+Average score: **51.9** — all 5 practice cities passed (real railway = 100, slime mould = 129.5).
 
 | City | Score |
 |---|---:|
-| Berlin | 37.2 |
+| Berlin | 37.1 |
 | Madrid | 51.4 |
-| Seoul | 53.1 |
+| Seoul | 50.9 |
 | Vienna | 55.2 |
 | Warsaw | 65.1 |
 
-Measured generation times on the submission machine: Berlin 115 s, Madrid 155 s, Seoul 414 s, Vienna 79 s, Warsaw 30 s (all within the 10-minute per-city limit).
+Measured generation times on the submission machine: Berlin 114 s, Madrid 150 s, Seoul 342 s, Vienna 72 s, Warsaw 35 s (all within the 10-minute per-city limit).
 
 ## Recent changes
 
-- Robustness guards added: coverage target floored at 0.815 when the peak-density profile is flat and cells are dense, or when a large city is strongly centre-concentrated. Practice score unchanged at 52.4 (guards do not trigger on practice cities); this trades a little potential track saving on dense unseen cities for a lower risk of missing the people-near test there.
+- Backbone candidate graph widened from 12-NN to 16-NN and the density-floor slope set to 0.0734 (Seoul 53.1 to 50.9, Berlin 37.2 to 37.1).
+- Robustness guards added: coverage target floored at 0.815 when the peak-density profile is flat and cells are dense, or when a large city is strongly centre-concentrated. Practice score unchanged at 51.9 (guards do not trigger on practice cities); this trades a little potential track saving on dense unseen cities for a lower risk of missing the people-near test there.
 
 ## Likely failure
 

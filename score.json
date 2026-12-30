@@ -1,19 +1,19 @@
 {
- "score": 52.4,
+ "score": 51.9,
  "beaten": 5,
  "cities": [
   {
    "city": "berlin",
    "name": "Berlin",
-   "score": 37.2,
+   "score": 37.1,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 342.8,
-     "people_near": 0.6496,
-     "mean_detour": 1.4869,
-     "cut_off_share": 0.0204
+     "length_km": 341.7,
+     "people_near": 0.6488,
+     "mean_detour": 1.4725,
+     "cut_off_share": 0.0246
     },
     "real": {
      "length_km": 922.2,
@@ -59,15 +59,15 @@
   {
    "city": "seoul",
    "name": "Seoul",
-   "score": 53.1,
+   "score": 50.9,
    "beaten": true,
    "why": "",
    "rows": {
     "grown": {
-     "length_km": 584.0,
-     "people_near": 0.7519,
-     "mean_detour": 1.3893,
-     "cut_off_share": 0.0255
+     "length_km": 560.8,
+     "people_near": 0.7455,
+     "mean_detour": 1.3888,
+     "cut_off_share": 0.0301
     },
     "real": {
      "length_km": 1100.8,
