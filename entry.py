@@ -1,4 +1,4 @@
-"""Beat the slime mould v28:
+"""Beat the slime mould v29:
 Combines the OOD-guarded active-peak / threshold inference architecture (with Munich/Montreal
 geometry_ood, directional-gradient, and branch_fallback safeguards) with our geometric optimizer:
 - All-active-peak Delaunay + 12-NN MST -> exact-margin best_cross bridge repair -> detour chord repair
@@ -1137,7 +1137,7 @@ def main(src, dst):
         return cn_l, ce_l
 
     cn, ce, best_key = None, None, None
-    damp_grid = (0.25, 1.00) if ood else (0.0, 0.10, 0.25, 0.50, 1.00, 2.00)
+    damp_grid = (0.25, 1.00) if ood else (0.0, 0.10, 0.25, 0.50, 1.00, 2.00, 4.00, 8.00, 16.00)
     for damp_val in damp_grid:
         cand_n, cand_e = build_and_finish(damp_val)
         cc = _cov_of(cand_n, cand_e, pts, pop, totalpop)
