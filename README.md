@@ -22,7 +22,7 @@ Average score: **53.6** — all 5 practice cities passed.
 | Vienna | 57.5 | 31 s |
 | Warsaw | 65.9 | 10 s |
 
-Total measured generation time: **289 s**. Scores match v35 exactly. The comparable v35 timing rerun recorded Berlin 93 s, Madrid 84 s and Seoul 209 s; the full v35 rerun was stopped after those timings because the original verified score record was already available.
+Total measured generation time: **289 s**. Scores match v35 exactly. The comparable v35 timing rerun completed Berlin in 93 s and Madrid in 84 s. Its Seoul process was still running after 209 CPU seconds when that baseline timing run was stopped, so no completed v35 Seoul time is claimed.
 
 ## Additional robustness checks (v38)
 
@@ -45,3 +45,4 @@ python score.py
 ```
 
 Dependencies are those supplied by the kit: NumPy, SciPy, and NetworkX.
+

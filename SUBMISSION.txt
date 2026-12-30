@@ -1,6 +1,6 @@
 ﻿Practice score (v38): 53.6 (Berlin 38.6; Madrid 53.0; Seoul 53.1; Vienna 57.5; Warsaw 65.9). All five practice cities pass.
 
-Measured generation times: Berlin 49s; Madrid 45s; Seoul 150s; Vienna 31s; Warsaw 10s; total 289s. Scores match v35. The v38 change caps the detour-improvement loop at 18 iterations (from 30) and final pruning at 12 (from 25), reducing generation time while retaining the measured scores.
+Measured v38 generation times: Berlin 49s; Madrid 45s; Seoul 150s; Vienna 31s; Warsaw 10s; total 289s. Scores match v35. For a timing comparison, the v35 rerun completed Berlin in 93s and Madrid in 84s; its Seoul process was still running after 209 CPU seconds when stopped, so no completed v35 Seoul time is claimed. The v38 change caps the detour-improvement loop at 18 iterations (from 30) and final pruning at 12 (from 25).
 
 Recipe: A deterministic model estimates the service-critical peak set from population-grid size, peak spacing, radial extent and density geometry. A Delaunay/k-nearest-neighbour graph supplies a minimum-spanning backbone, then adds redundancy and express links for inferred resilience and detour constraints. Greedy population-weighted branches improve coverage, followed by edge pruning.
 
@@ -11,3 +11,4 @@ Additional v38 checks using the same code: Munich 71.0; Milan 84.3; Montreal 111
 Biggest score improvement remains the sparse-city pruning adjustment, which reduced Warsaw from 68.2 to 65.9 while retaining a 0.010 population-coverage margin over the real railway.
 
 Likely failure: The conservative fallback can overbuild in irregular cities (Montreal is the clearest example), while geographic barriers and historical alignments are not represented by straight-line geometry. Hidden-city performance is not guaranteed.
+
