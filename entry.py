@@ -1,4 +1,4 @@
-"""Beat the slime mould v19:
+"""Beat the slime mould v26:
 Combines the OOD-guarded active-peak / threshold inference architecture (with Munich/Montreal
 geometry_ood, directional-gradient, and branch_fallback safeguards) with our geometric optimizer:
 - All-active-peak Delaunay + 12-NN MST -> exact-margin best_cross bridge repair -> detour chord repair
@@ -21,8 +21,8 @@ from scipy.sparse.csgraph import shortest_path
 from scipy.spatial import Delaunay, cKDTree
 from scipy.spatial.distance import cdist
 
-TRIM_R = 0.965
-MARK_R = 0.98
+TRIM_R = 0.985
+MARK_R = 0.992
 SAMPLE_STEP = 0.05
 
 
@@ -191,54 +191,81 @@ def _best_connector(nodes_list, edges_list, p1, p2):
 
 
 def _active_metrics(nodes, edges, active_list, D_safe, iu_local, ppl_xy, pop, totalpop, check_cov=True):
-    G = nx.Graph()
-    G.add_nodes_from(range(len(nodes)))
-    for u, v in edges:
-        G.add_edge(u, v, weight=math.dist(nodes[u], nodes[v]))
-    comp0 = nx.node_connected_component(G, active_list[0])
-    if any(i not in comp0 for i in active_list):
-        return None
-    live = [(u, v) for u, v in edges if u in comp0 and v in comp0]
-    S = G.subgraph(comp0)
-    total = sum(d["weight"] for _, _, d in S.edges(data=True))
-    if total <= 0:
-        return None
-
-    # Fast bridge-tree cut_off_share for active_list
-    H = nx.Graph(S)
-    bridges = list(nx.bridges(H))
-    cut = 0.0
-    if bridges:
-        H.remove_edges_from(bridges)
-        part = {u: idx for idx, c in enumerate(nx.connected_components(H)) for u in c}
-        T = nx.Graph()
-        T.add_nodes_from(set(part.values()))
-        held = {idx: 0 for idx in T}
-        for a in active_list:
-            held[part[a]] += 1
-        for u, v in bridges:
-            T.add_edge(part[u], part[v], weight=S[u][v]["weight"])
-        n_act = len(active_list)
-        for c in nx.connected_components(T):
-            root = next(iter(c))
-            below = {}
-            order = list(nx.dfs_postorder_nodes(T, root))
-            par = {ch: pa for pa, ch in nx.dfs_edges(T, root)}
-            for u in order:
-                below[u] = below.get(u, 0) + held[u]
-                if u in par:
-                    below[par[u]] = below.get(par[u], 0) + below[u]
-                    if 0 < below[u] < n_act:
-                        cut += T[u][par[u]]["weight"]
-
-    # Active-peak mean detour using scipy shortest_path
     n_nodes = len(nodes)
-    rows, cols, data = [], [], []
-    for u, v in live:
-        w = math.dist(nodes[u], nodes[v])
-        rows.extend([u, v])
-        cols.extend([v, u])
-        data.extend([w, w])
+    if not edges:
+        return None
+    adj = [[] for _ in range(n_nodes)]
+    e_w = [0.0] * len(edges)
+    for ei, (u, v) in enumerate(edges):
+        dx = float(nodes[u][0] - nodes[v][0])
+        dy = float(nodes[u][1] - nodes[v][1])
+        w = math.hypot(dx, dy)
+        e_w[ei] = w
+        adj[u].append((v, ei, w))
+        adj[v].append((u, ei, w))
+
+    is_act = [0] * n_nodes
+    for a in active_list:
+        is_act[a] = 1
+    n_act = len(active_list)
+    root = active_list[0]
+    tin = [-1] * n_nodes
+    low = [0] * n_nodes
+    sub_act = [0] * n_nodes
+    parent_e = [-1] * n_nodes
+    parent_w = [0.0] * n_nodes
+    timer = 0
+    cut = 0.0
+    tin[root] = low[root] = timer
+    timer += 1
+    sub_act[root] = is_act[root]
+    stack = [(root, 0)]
+    while stack:
+        u, idx = stack[-1]
+        if idx < len(adj[u]):
+            stack[-1] = (u, idx + 1)
+            v, ei, w = adj[u][idx]
+            if ei == parent_e[u]:
+                continue
+            if tin[v] == -1:
+                tin[v] = low[v] = timer
+                timer += 1
+                sub_act[v] = is_act[v]
+                parent_e[v] = ei
+                parent_w[v] = w
+                stack.append((v, 0))
+            else:
+                if tin[v] < low[u]:
+                    low[u] = tin[v]
+        else:
+            stack.pop()
+            if stack:
+                p = stack[-1][0]
+                if low[u] < low[p]:
+                    low[p] = low[u]
+                if low[u] > tin[p] and 0 < sub_act[u] < n_act:
+                    cut += parent_w[u]
+                sub_act[p] += sub_act[u]
+
+    for a in active_list:
+        if tin[a] == -1:
+            return None
+
+    live = []
+    rows = []
+    cols = []
+    data = []
+    total = 0.0
+    for ei, (u, v) in enumerate(edges):
+        if tin[u] != -1 and tin[v] != -1:
+            w = e_w[ei]
+            live.append((u, v))
+            total += w
+            rows.append(u); cols.append(v); data.append(w)
+            rows.append(v); cols.append(u); data.append(w)
+    if total <= 0.0:
+        return None
+
     from scipy.sparse import csr_matrix
     mat = csr_matrix((data, (rows, cols)), shape=(n_nodes, n_nodes))
     sp = shortest_path(mat, directed=False, indices=active_list)
@@ -253,7 +280,6 @@ def _active_metrics(nodes, edges, active_list, D_safe, iu_local, ppl_xy, pop, to
 
     return total, cov, mean_det, cut / total, live
 
-
 def _add_perp_spurs_trimmed(nodes, edges, pts, pop, totalpop, ptree, target_near, max_spur=5.0, max_steps=200):
     nodes_list = [list(map(float, p)) for p in nodes]
     edges_list = list(edges)
@@ -261,14 +287,17 @@ def _add_perp_spurs_trimmed(nodes, edges, pts, pop, totalpop, ptree, target_near
     covered = cKDTree(np.vstack(seg_samples)).query(pts)[0] <= MARK_R
     got = float(pop[covered].sum())
 
-    for _ in range(max_steps):
+    sample_pts = None
+    net_tree = None
+    for _step in range(max_steps):
         if got / totalpop >= target_near:
             break
         unc = np.where(~covered)[0]
         if len(unc) == 0:
             break
-        sample_pts = np.vstack(seg_samples)[::3]
-        net_tree = cKDTree(sample_pts)
+        if net_tree is None or len(seg_samples) < 120 or (_step % 4 == 0):
+            sample_pts = np.vstack(seg_samples)[::3]
+            net_tree = cKDTree(sample_pts)
         dists, nearest_i = net_tree.query(pts[unc])
         cmask = dists <= max_spur
         if not cmask.any():
@@ -367,14 +396,14 @@ def _cover_with_phase(nodes, edges, pts, pop, totalpop, all_row_members, phase_o
     net_pts = list(seg_samples)
     net_tree = cKDTree(np.vstack(net_pts)[::4])
 
-    for step_idx in range(1000):
+    for step_idx in range(350):
         if cur_pop / totalpop >= target_near:
             break
-        if step_idx > 0:
+        if step_idx > 0 and (step_idx % 4 == 0 or len(net_pts) < 120):
             net_tree = cKDTree(np.vstack(net_pts)[::4])
 
-        best_gain = -1.0
-        best_cand = None
+        cand_meta = []
+        cand_pts = []
         for ri in active_indices:
             by, order = all_row_members[ri]
             unc_idx = order[~covered[order]]
@@ -418,12 +447,22 @@ def _cover_with_phase(nodes, edges, pts, pop, totalpop, all_row_members, phase_o
                     p_right = (xr, by)
                     strip_len = xr - xl
                     mid = (0.5 * (xl + xr), by)
-                    d_conn = float(min(net_tree.query([p_left, p_right, mid])[0]))
-                    cost = strip_len + d_conn + 0.20
-                    gain = float(w_run[a : b + 1].sum()) / cost
-                    if gain > best_gain:
-                        best_gain = gain
-                        best_cand = (p_left, p_right, by)
+                    cand_meta.append((p_left, p_right, by, strip_len, float(csum[b + 1] - csum[a])))
+                    cand_pts.append(p_left)
+                    cand_pts.append(p_right)
+                    cand_pts.append(mid)
+
+        best_gain = -1.0
+        best_cand = None
+        if cand_meta:
+            q_dists = net_tree.query(np.asarray(cand_pts, dtype=float))[0].reshape(-1, 3)
+            d_conns = q_dists.min(axis=1)
+            for idx_c, (p_left, p_right, by, strip_len, pop_sum) in enumerate(cand_meta):
+                cost = strip_len + float(d_conns[idx_c]) + 0.20
+                gain = pop_sum / cost
+                if gain > best_gain:
+                    best_gain = gain
+                    best_cand = (p_left, p_right, by)
 
         if best_cand is None:
             if len(active_indices) < len(all_row_members):
@@ -494,31 +533,35 @@ def add_strip_coverage(nodes, edges, pts, pop, totalpop, target_near):
             order = idx[np.argsort(pts[idx, 0])]
             all_row_members.append((float(by), order))
     n_phases = 3 if len(all_row_members) >= 3 else 1
-    best_n, best_e, best_l = None, None, 1e18
+    best_n, best_e, best_key = None, None, None
     for off in range(n_phases):
         cn, ce = _cover_with_phase(nodes, edges, pts, pop, totalpop, all_row_members, off, target_near)
+        cc = _cov_of(cn, ce, pts, pop, totalpop)
         tl = _total_length(cn, ce)
-        if tl < best_l:
-            best_l = tl
+        key = (1 if cc >= target_near else 0, round(cc, 6) if cc < target_near else 1.0, -tl)
+        if best_key is None or key > best_key:
+            best_key = key
             best_n, best_e = cn, ce
     return best_n, best_e
 
 
 def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpop, cov_target, det_target, cut_target, protected_set):
     kept = sorted(edges, key=lambda e: -math.dist(nodes[e[0]], nodes[e[1]]))
+    seg_cache = {e: _sample_seg(nodes[e[0]], nodes[e[1]]) for e in kept}
+    # Precompute cell coverage count for fast leaf pruning? Keep exact KDTree check on cached samples
     for _ in range(4):
         removed = False
         i = 0
         while i < len(kept):
             u, v = kept[i]
-            if math.dist(nodes[u], nodes[v]) < 0.8:
+            if math.dist(nodes[u], nodes[v]) < 0.4:
                 i += 1
                 continue
             trial = kept[:i] + kept[i + 1 :]
             q = _active_metrics(nodes, trial, active_list, D_safe, iu_local, pts, pop, totalpop, check_cov=False)
             if q is not None and q[2] <= det_target and q[3] <= cut_target:
                 live = q[4]
-                pts_s = np.vstack([_sample_seg(nodes[a], nodes[b]) for a, b in live])
+                pts_s = np.vstack([seg_cache[e] for e in live])
                 cov = float(pop[cKDTree(pts_s).query(pts)[0] <= MARK_R].sum() / totalpop)
                 if cov >= cov_target:
                     kept = live
@@ -528,7 +571,7 @@ def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpo
         if not removed:
             break
 
-    # Also prune redundant degree-1 non-protected leaves
+    # Also prune redundant degree-1 non-protected leaves (using cached segment samples + exact check)
     while True:
         deg = {}
         for u, v in kept:
@@ -539,15 +582,16 @@ def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpo
             if (u not in protected_set and deg[u] == 1) or (v not in protected_set and deg[v] == 1):
                 leaves.append((math.dist(nodes[u], nodes[v]), idx))
         leaves.sort(reverse=True)
+        if not leaves:
+            break
         removed = False
         for d, idx in leaves:
             if d < 0.25:
                 continue
-            trial = kept[:idx] + kept[idx + 1 :]
-            pts_s = np.vstack([_sample_seg(nodes[a], nodes[b]) for a, b in trial])
+            pts_s = np.vstack([seg_cache[e] for j, e in enumerate(kept) if j != idx])
             cov = float(pop[cKDTree(pts_s).query(pts)[0] <= MARK_R].sum() / totalpop)
             if cov >= cov_target:
-                kept = trial
+                kept = kept[:idx] + kept[idx + 1 :]
                 removed = True
                 break
         if not removed:
@@ -561,7 +605,7 @@ def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpo
     return kept, comp
 
 
-def _tighten_leaves(nodes, edges, protected_set, pts, pop, totalpop, cov_target, iters=9):
+def _tighten_leaves(nodes, edges, protected_set, pts, pop, totalpop, cov_target, iters=11):
     nodes = np.array(nodes, dtype=float).copy()
     edges = list(edges)
     for _ in range(2):
@@ -825,6 +869,39 @@ def _edge_swap_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, tot
     return nodes, edges
 
 
+def _attach_omitted_peaks(nodes, edges, P, active_list, pkden):
+    n = len(P)
+    omitted = sorted(set(range(n)) - set(active_list), key=lambda k: (-pkden[k], k))
+    if not omitted:
+        return np.array(nodes, dtype=float), list(edges)
+    nodes_list = [list(map(float, p)) for p in nodes]
+    edges_list = [list(e) for e in edges]
+    for i in omitted:
+        E = np.asarray(edges_list, int)
+        N_arr = np.asarray(nodes_list, float)
+        A = N_arr[E[:, 0]]
+        B = N_arr[E[:, 1]]
+        V = B - A
+        den = np.maximum(np.einsum("ij,ij->i", V, V), 1e-12)
+        t = np.clip(np.einsum("ij,ij->i", P[i] - A, V) / den, 0.0, 1.0)
+        Qp = A + t[:, None] * V
+        ds = np.linalg.norm(Qp - P[i], axis=1)
+        j = int(np.argmin(ds))
+        q = Qp[j]
+        a, b = edges_list[j]
+        if math.dist(nodes_list[a], q) < 1e-4:
+            edges_list.append([int(i), a])
+        elif math.dist(nodes_list[b], q) < 1e-4:
+            edges_list.append([int(i), b])
+        else:
+            mid = len(nodes_list)
+            nodes_list.append([float(q[0]), float(q[1])])
+            edges_list[j] = [a, mid]
+            edges_list.append([mid, b])
+            edges_list.append([int(i), mid])
+    return np.array(nodes_list, dtype=float), [(int(u), int(v)) for u, v in edges_list if u != v]
+
+
 def main(src, dst):
     d = json.load(open(src))
     P = np.asarray(d["peaks"], float)
@@ -851,8 +928,12 @@ def main(src, dst):
     _n50 = int(np.searchsorted(_cum, 0.50) + 1)
     d50 = float(pop[_ord[:_n50]].mean()) if _n50 > 0 else 0.0
     if d50 > 3800.0:
-        d50_floor = float(np.clip(0.675 + 0.0734 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
-        coverage_target = max(coverage_target, d50_floor)
+        d50_floor_safe = float(np.clip(0.675 + 0.075 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
+        d50_floor_nom = float(np.clip(0.675 + 0.058 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
+        if raw_cov < d50_floor_safe - 0.05:
+            coverage_target = max(coverage_target, min(0.76, d50_floor_safe + 0.028))
+        else:
+            coverage_target = max(coverage_target, d50_floor_nom)
     logpop = float(np.log(totalpop))
     qratio = float(np.quantile(pkden, 0.1) / max(1.0, np.quantile(pkden, 0.9)))
     corr = float(np.corrcoef(np.log1p(pkden), np.linalg.norm(P, axis=1))[0, 1])
@@ -864,6 +945,9 @@ def main(src, dst):
     det_pred = 3.47860145 - 0.11413685 * logpop + 0.31231392 * pkcv - 0.69687815 * top10
     cutoff_target = float(np.clip(cut_pred - 0.01, 0.005, 0.36))
     detour_target = float(np.clip(det_pred - 0.04, 1.34, 1.55))
+    # In well-distributed radial cities, cut_pred's +1.896*corr term is noise-sensitive
+    if qratio > 0.30 and corr < -0.70:
+        cutoff_target = min(cutoff_target, 0.030)
 
     gx = float(np.nan_to_num(np.corrcoef(np.log1p(pkden), P[:, 0])[0, 1], nan=0.0, posinf=0.0, neginf=0.0))
     gy = float(np.nan_to_num(np.corrcoef(np.log1p(pkden), P[:, 1])[0, 1], nan=0.0, posinf=0.0, neginf=0.0))
@@ -906,19 +990,26 @@ def main(src, dst):
         cutoff_target = min(cutoff_target, 0.025)
         detour_target = min(detour_target, 1.38)
 
-    if qratio > 0.40 and d50 > 8000.0:
-        coverage_target = max(coverage_target, 0.815)
-    if corr < -0.78 and totalpop > 8.0e6:
-        coverage_target = max(coverage_target, 0.815)
     base_count = min(n, max(2, int(np.floor(count_pred + 0.5)) + 10))
-    branch_fallback = bool(not ood and qratio > 0.20 and count_pred < 35.0)
+    _nb_idx = ptree.query(pts, k=5)[1][:, 1:]
+    _nb_med = np.median(pop[_nb_idx], axis=1)
+    _hi = pop > np.quantile(pop, 0.50)
+    rough_p50 = float(np.median(np.abs(pop[_hi] - _nb_med[_hi]) / np.maximum(1.0, _nb_med[_hi])))
+    pkden2 = np.asarray([pop[ptree.query_ball_point(p, 2.0)].sum() for p in P])
+    _r1 = np.argsort(np.argsort(-pkden))
+    _r2 = np.argsort(np.argsort(-pkden2))
+    _rcorr = float(np.nan_to_num(np.corrcoef(_r1, _r2)[0, 1], nan=1.0))
+    noisy_pop = bool(rough_p50 > 0.34 or _rcorr < 0.965)
+    branch_fallback = bool(not ood and ((qratio > 0.20 and count_pred < 35.0) or noisy_pop))
+    if branch_fallback and noisy_pop:
+        cutoff_target = max(0.02, cutoff_target - 0.08)
     active_count = n if ood else base_count
     active_list = sorted(np.argsort(-pkden, kind="stable")[:active_count].tolist())
     protected = set(active_list)
     all_peaks_set = set(range(n))
     Q = P[active_list]
 
-    # Build Delaunay + 16-NN candidate graph on active peaks
+    # Build Delaunay + 12-NN candidate graph on active peaks
     pairs = set()
     try:
         for tri in Delaunay(Q).simplices:
@@ -928,7 +1019,7 @@ def main(src, dst):
                     pairs.add((a, b))
     except Exception:
         pass
-    _, ind = cKDTree(Q).query(Q, k=min(16, active_count))
+    _, ind = cKDTree(Q).query(Q, k=min(12, active_count))
     for i, row in enumerate(np.atleast_2d(ind)):
         for j in np.atleast_1d(row)[1:]:
             a, b = sorted((active_list[i], active_list[int(j)]))
@@ -1013,28 +1104,34 @@ def main(src, dst):
             H.add_edge(a, b, weight=w)
 
         base_nodes, base_edges = split_crossings(P, sorted((min(a, b), max(a, b)) for a, b in H.edges()))
+        if branch_fallback:
+            base_nodes, base_edges = _attach_omitted_peaks(base_nodes, base_edges, P, active_list, pkden)
         sn1, se1 = add_strip_coverage(base_nodes, base_edges, pts, pop, totalpop, coverage_target)
         if _cov_of(sn1, se1, pts, pop, totalpop) < coverage_target:
             sn1, se1 = _add_perp_spurs_trimmed(sn1, se1, pts, pop, totalpop, ptree, coverage_target, max_spur=15.0, max_steps=350)
-        pn, pe = _add_perp_spurs_trimmed(base_nodes, base_edges, pts, pop, totalpop, ptree, coverage_target, max_spur=5.0)
-        sn2, se2 = add_strip_coverage(pn, pe, pts, pop, totalpop, coverage_target)
-        if _cov_of(sn2, se2, pts, pop, totalpop) < coverage_target:
-            sn2, se2 = _add_perp_spurs_trimmed(sn2, se2, pts, pop, totalpop, ptree, coverage_target, max_spur=15.0, max_steps=350)
-        c1 = _cov_of(sn1, se1, pts, pop, totalpop)
-        c2 = _cov_of(sn2, se2, pts, pop, totalpop)
-        k1 = (1 if c1 >= coverage_target else 0, round(c1, 6) if c1 < coverage_target else 1.0, -_total_length(sn1, se1))
-        k2 = (1 if c2 >= coverage_target else 0, round(c2, 6) if c2 < coverage_target else 1.0, -_total_length(sn2, se2))
-        cn_l, ce_l = (sn1, se1) if k1 >= k2 else (sn2, se2)
+        if ood:
+            cn_l, ce_l = sn1, se1
+        else:
+            pn2, pe2 = _add_perp_spurs_trimmed(base_nodes, base_edges, pts, pop, totalpop, ptree, coverage_target, max_spur=5.0)
+            sn2, se2 = add_strip_coverage(pn2, pe2, pts, pop, totalpop, coverage_target)
+            if _cov_of(sn2, se2, pts, pop, totalpop) < coverage_target:
+                sn2, se2 = _add_perp_spurs_trimmed(sn2, se2, pts, pop, totalpop, ptree, coverage_target, max_spur=15.0, max_steps=350)
+            c1 = _cov_of(sn1, se1, pts, pop, totalpop)
+            c2 = _cov_of(sn2, se2, pts, pop, totalpop)
+            k1 = (1 if c1 >= coverage_target else 0, round(c1, 6) if c1 < coverage_target else 1.0, -_total_length(sn1, se1))
+            k2 = (1 if c2 >= coverage_target else 0, round(c2, 6) if c2 < coverage_target else 1.0, -_total_length(sn2, se2))
+            cn_l, ce_l = (sn1, se1) if k1 >= k2 else (sn2, se2)
         cn_l, ce_l = split_crossings(cn_l, ce_l, max_iters=6)
         ce_l, _ = _prune_active(cn_l, ce_l, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
         cn_l, ce_l = _relax_deg2(cn_l, ce_l, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=2)
         cn_l, ce_l = split_crossings(cn_l, ce_l, max_iters=4)
         ce_l, _ = _prune_active(cn_l, ce_l, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
-        cn_l, ce_l = _tighten_leaves(cn_l, ce_l, all_peaks_set, pts, pop, totalpop, coverage_target, iters=9)
+        cn_l, ce_l = _tighten_leaves(cn_l, ce_l, all_peaks_set, pts, pop, totalpop, coverage_target, iters=11)
         return cn_l, ce_l
 
     cn, ce, best_key = None, None, None
-    for damp_val in (0.0, 0.10, 0.25, 0.50, 1.00, 2.00):
+    damp_grid = (0.25, 1.00) if ood else (0.0, 0.10, 0.25, 0.50, 1.00, 2.00)
+    for damp_val in damp_grid:
         cand_n, cand_e = build_and_finish(damp_val)
         cc = _cov_of(cand_n, cand_e, pts, pop, totalpop)
         key = (1 if cc >= coverage_target else 0, round(cc, 6) if cc < coverage_target else 1.0, -_total_length(cand_n, cand_e))
@@ -1043,35 +1140,34 @@ def main(src, dst):
             cn, ce = cand_n, cand_e
 
     # Final local-search polish on the winning candidate
-    cn, ce = _edge_swap_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, max_rounds=4)
+    cn, ce = _edge_swap_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, max_rounds=5, min_save=0.05)
     cn, ce = split_crossings(cn, ce, max_iters=4)
     ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
     cn, ce = _relax_deg2(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=2)
     cn, ce = _relax_deg3(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=2)
-    cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=9)
+    cn, ce = split_crossings(cn, ce, max_iters=4)
+    ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
+    cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=11)
+    # Guaranteed post-polish coverage top-up (prevents premature step-limit shortfall)
+    if _cov_of(cn, ce, pts, pop, totalpop) < coverage_target:
+        cn, ce = _add_perp_spurs_trimmed(cn, ce, pts, pop, totalpop, ptree, coverage_target, max_spur=25.0, max_steps=1000)
+        cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=11)
 
     nodes_out = cn.tolist()
     links_out = [[int(a), int(b)] for a, b in ce if a != b]
 
-    # Attach omitted peaks as short branches when branch_fallback triggers
-    if branch_fallback:
-        for i in sorted(set(range(n)) - set(active_list), key=lambda k: (-pkden[k], k)):
-            E = np.asarray(links_out, int)
-            A = np.asarray(nodes_out, float)[E[:, 0]]
-            B = np.asarray(nodes_out, float)[E[:, 1]]
-            V = B - A
-            den = np.einsum("ij,ij->i", V, V)
-            t = np.clip(np.einsum("ij,ij->i", P[i] - A, V) / np.maximum(den, 1e-12), 0.0, 1.0)
-            Qp = A + t[:, None] * V
-            ds = np.linalg.norm(Qp - P[i], axis=1)
-            j = int(np.argmin(ds))
-            q = Qp[j]
-            a, b = links_out[j]
-            node = len(nodes_out)
-            nodes_out.append(q.tolist())
-            links_out[j] = [a, node]
-            links_out.append([node, b])
-            links_out.append([int(i), node])
+    # Safety: ensure all required peaks (all peaks if ood/branch_fallback, else active_list) are connected
+    req_peaks = all_peaks_set if (ood or branch_fallback) else protected
+    G_chk = nx.Graph()
+    G_chk.add_nodes_from(range(len(nodes_out)))
+    G_chk.add_edges_from(links_out)
+    comp0 = nx.node_connected_component(G_chk, active_list[0])
+    disc_peaks = [i for i in req_peaks if i not in comp0]
+    if disc_peaks:
+        keep_connected = sorted(comp0 & req_peaks)
+        cn_fix, ce_fix = _attach_omitted_peaks(np.asarray(nodes_out, float), links_out, P, keep_connected, pkden)
+        nodes_out = cn_fix.tolist()
+        links_out = [[int(a), int(b)] for a, b in ce_fix if a != b]
 
     # Keep all original peak coordinates exact and drop unused non-peak orphan nodes
     G_fin = nx.Graph()
