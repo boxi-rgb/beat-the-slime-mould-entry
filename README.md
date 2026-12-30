@@ -14,22 +14,22 @@ The program is deterministic and uses only supplied population points and densit
 
 ## Practice result
 
-Average score: **51.20** — all 5 practice cities passed (real railway = 100, slime mould = 129.5).
+Average score: **50.72** — all 5 practice cities passed (real railway = 100, slime mould = 129.5).
 
 | City | Score |
 |---|---:|
 | Berlin | 37.2 |
-| Madrid | 51.1 |
+| Madrid | 50.0 |
 | Seoul | 48.8 |
-| Vienna | 54.7 |
-| Warsaw | 64.3 |
+| Vienna | 53.8 |
+| Warsaw | 63.8 |
 
-Measured generation times on the submission machine: Berlin 118 s, Madrid 113 s, Seoul 242 s, Vienna 85 s, Warsaw 51 s (all within the 10-minute per-city limit).
+Measured generation times on the submission machine: Berlin 161 s, Madrid 156 s, Seoul 345 s, Vienna 107 s, Warsaw 57 s (all within the 10-minute per-city limit).
 
 ## Recent changes
 
-- Coverage/detour targets and branch acceptance retuned (Seoul 49.8 to 48.8 versus the previous 51.35 entry, with wider people-near margins).
-- Robustness guards added: coverage target floored at 0.815 when the peak-density profile is flat and cells are dense, or when a large city is strongly centre-concentrated. Practice score unchanged at 51.20 (guards do not trigger on practice cities); this trades a little potential track saving on dense unseen cities for a lower risk of missing the people-near test there.
+- Damping grid widened to (4.00, 8.00, 16.00), cutting Madrid 51.1 to 50.0, Vienna 54.7 to 53.8 and Warsaw 64.3 to 63.8 versus the previous 51.20 entry (average 51.20 to 50.72), with people-near margins maintained.
+- Robustness guards added: coverage target floored at 0.815 when the peak-density profile is flat and cells are dense, or when a large city is strongly centre-concentrated. Practice score unchanged at 50.72 (guards do not trigger on practice cities); this trades a little potential track saving on dense unseen cities for a lower risk of missing the people-near test there.
 
 ## Likely failure
 
