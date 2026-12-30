@@ -1,7 +1,7 @@
-"""Beat the slime mould v29:
+"""Beat the slime mould v31:
 Combines the OOD-guarded active-peak / threshold inference architecture (with Munich/Montreal
 geometry_ood, directional-gradient, and branch_fallback safeguards) with our geometric optimizer:
-- All-active-peak Delaunay + 12-NN MST -> exact-margin best_cross bridge repair -> detour chord repair
+- All-active-peak Delaunay + 20-NN MST -> exact-margin best_cross bridge repair -> detour chord repair
 - Crossing splits (0 km junctions that lower detour and create cycles)
 - Hybrid coverage: strictly shorter of (3-phase horizontal 3-row strips with TRIM_R=0.965) vs.
   (full-segment-scored perpendicular-foot spurs with TRIM_R=0.965 + 3-row strips)
@@ -608,7 +608,7 @@ def _prune_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpo
 def _tighten_leaves(nodes, edges, protected_set, pts, pop, totalpop, cov_target, iters=11):
     nodes = np.array(nodes, dtype=float).copy()
     edges = list(edges)
-    for _ in range(2):
+    for _ in range(4):
         deg = {}
         for u, v in edges:
             deg[u] = deg.get(u, 0) + 1
@@ -807,7 +807,7 @@ def _edge_swap_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, tot
         for ei in order:
             u, v = edges[ei]
             elen = float(node_dist[u, v])
-            if elen < 1.8:
+            if elen < 1.0:
                 continue
             base_edges = edges[:ei] + edges[ei + 1 :]
             G_base = nx.Graph()
@@ -867,6 +867,101 @@ def _edge_swap_active(nodes, edges, active_list, D_safe, iu_local, pts, pop, tot
         if not improved:
             break
     return nodes, edges
+
+
+
+
+def _fermat_point(a, b, c):
+    pts = [np.asarray(a, float), np.asarray(b, float), np.asarray(c, float)]
+    for i in range(3):
+        u = pts[(i + 1) % 3] - pts[i]
+        v = pts[(i + 2) % 3] - pts[i]
+        nu, nv = float(np.linalg.norm(u)), float(np.linalg.norm(v))
+        if nu < 1e-6 or nv < 1e-6:
+            return None
+        if float(np.dot(u, v) / (nu * nv)) <= -0.5:
+            return None
+    cur = (pts[0] + pts[1] + pts[2]) / 3.0
+    P = np.vstack(pts)
+    for _ in range(20):
+        d = np.linalg.norm(P - cur, axis=1)
+        if np.any(d < 1e-6):
+            return None
+        w = 1.0 / d
+        cur = (P * w[:, None]).sum(axis=0) / w.sum()
+    return cur
+
+
+def _insert_steiner_wedges(nodes, edges, active_list, D_safe, iu_local, pts, pop, totalpop, cov_target, det_target, cut_target, max_rounds=100, min_save=0.015):
+    nodes_list = [list(map(float, p)) for p in nodes]
+    edges_list = [tuple(e) for e in edges]
+    inserted = 0
+    tried = set()
+    for _ in range(max_rounds):
+        adj = {}
+        for ei, (u, v) in enumerate(edges_list):
+            adj.setdefault(u, []).append((v, ei))
+            adj.setdefault(v, []).append((u, ei))
+        cands = []
+        for m, nbs in adj.items():
+            if len(nbs) < 2:
+                continue
+            pm = np.asarray(nodes_list[m], float)
+            for i in range(len(nbs)):
+                a, ei1 = nbs[i]
+                pa = np.asarray(nodes_list[a], float)
+                for j in range(i + 1, len(nbs)):
+                    b, ei2 = nbs[j]
+                    if a == b:
+                        continue
+                    key = (m, min(a, b), max(a, b))
+                    if key in tried:
+                        continue
+                    pb = np.asarray(nodes_list[b], float)
+                    fp = _fermat_point(pm, pa, pb)
+                    if fp is None:
+                        continue
+                    old_l = math.dist(pm, pa) + math.dist(pm, pb)
+                    new_l = math.dist(fp, pm) + math.dist(fp, pa) + math.dist(fp, pb)
+                    save = old_l - new_l
+                    if save >= min_save:
+                        cands.append((save, key, m, a, b, ei1, ei2, fp))
+        if not cands:
+            break
+        cands.sort(reverse=True)
+        accepted = False
+        for save, key, m, a, b, ei1, ei2, fp in cands[:45]:
+            tried.add(key)
+            pm = np.asarray(nodes_list[m], float)
+            pa = np.asarray(nodes_list[a], float)
+            pb = np.asarray(nodes_list[b], float)
+            old_l = math.dist(pm, pa) + math.dist(pm, pb)
+            hi, lo = max(ei1, ei2), min(ei1, ei2)
+            base_edges = edges_list[:hi] + edges_list[hi + 1 :]
+            base_edges = base_edges[:lo] + base_edges[lo + 1 :]
+            s_idx = len(nodes_list)
+            for frac in (1.0, 0.75, 0.50, 0.30, 0.15):
+                sp = pm + frac * (fp - pm)
+                new_l = math.dist(sp, pm) + math.dist(sp, pa) + math.dist(sp, pb)
+                if old_l - new_l < min_save:
+                    continue
+                cand_nodes = np.asarray(nodes_list + [[float(sp[0]), float(sp[1])]], float)
+                cand_edges = base_edges + [(m, s_idx), (a, s_idx), (b, s_idx)]
+                q = _active_metrics(cand_nodes, cand_edges, active_list, D_safe, iu_local, pts, pop, totalpop, check_cov=False)
+                if q is None or q[2] > det_target or q[3] > cut_target:
+                    continue
+                live = q[4]
+                if _cov_of(cand_nodes, live, pts, pop, totalpop) >= cov_target:
+                    nodes_list.append([float(sp[0]), float(sp[1])])
+                    edges_list = live
+                    inserted += 1
+                    accepted = True
+                    break
+            if accepted:
+                break
+        if not accepted:
+            break
+    return np.asarray(nodes_list, float), edges_list, inserted
 
 
 def _attach_omitted_peaks(nodes, edges, P, active_list, pkden):
@@ -996,7 +1091,6 @@ def main(src, dst):
         coverage_target = max(coverage_target, 0.815)
     if corr < -0.78 and totalpop > 8.0e6:
         coverage_target = max(coverage_target, 0.815)
-
     base_count = min(n, max(2, int(np.floor(count_pred + 0.5)) + 10))
     _nb_idx = ptree.query(pts, k=5)[1][:, 1:]
     _nb_med = np.median(pop[_nb_idx], axis=1)
@@ -1026,7 +1120,7 @@ def main(src, dst):
                     pairs.add((a, b))
     except Exception:
         pass
-    _, ind = cKDTree(Q).query(Q, k=min(12, active_count))
+    _, ind = cKDTree(Q).query(Q, k=min(20, active_count))
     for i, row in enumerate(np.atleast_2d(ind)):
         for j in np.atleast_1d(row)[1:]:
             a, b = sorted((active_list[i], active_list[int(j)]))
@@ -1164,6 +1258,20 @@ def main(src, dst):
     cn, ce = split_crossings(cn, ce, max_iters=4)
     ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
     cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=15)
+    # Fermat-Torricelli Euclidean Steiner point insertion + iterative polish (pure geometry)
+    for _st_rnd in range(4):
+        len_before = _total_length(cn, ce)
+        cn, ce, _st_ins = _insert_steiner_wedges(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, max_rounds=100, min_save=0.015)
+        cn, ce = split_crossings(cn, ce, max_iters=4)
+        ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
+        cn, ce = _relax_deg2(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=4)
+        cn, ce = _relax_deg3(cn, ce, all_peaks_set, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, max_passes=4)
+        cn, ce = _edge_swap_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, max_rounds=4, min_save=0.01)
+        cn, ce = split_crossings(cn, ce, max_iters=4)
+        ce, _ = _prune_active(cn, ce, active_list, D_safe, iu_local, pts, pop, totalpop, coverage_target, det_lim, cutoff_target, all_peaks_set)
+        cn, ce = _tighten_leaves(cn, ce, all_peaks_set, pts, pop, totalpop, coverage_target, iters=15)
+        if _st_ins == 0 and len_before - _total_length(cn, ce) < 0.05:
+            break
     # Guaranteed post-polish coverage top-up (prevents premature step-limit shortfall)
     if _cov_of(cn, ce, pts, pop, totalpop) < coverage_target:
         cn, ce = _add_perp_spurs_trimmed(cn, ce, pts, pop, totalpop, ptree, coverage_target, max_spur=25.0, max_steps=1000)
