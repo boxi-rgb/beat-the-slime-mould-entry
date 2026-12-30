@@ -851,7 +851,7 @@ def main(src, dst):
     _n50 = int(np.searchsorted(_cum, 0.50) + 1)
     d50 = float(pop[_ord[:_n50]].mean()) if _n50 > 0 else 0.0
     if d50 > 3800.0:
-        d50_floor = float(np.clip(0.675 + 0.0734 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
+        d50_floor = float(np.clip(0.675 + 0.080 * (math.log10(d50) - 3.58) / 0.60, 0.675, 0.755))
         coverage_target = max(coverage_target, d50_floor)
     logpop = float(np.log(totalpop))
     qratio = float(np.quantile(pkden, 0.1) / max(1.0, np.quantile(pkden, 0.9)))
@@ -906,6 +906,10 @@ def main(src, dst):
         cutoff_target = min(cutoff_target, 0.025)
         detour_target = min(detour_target, 1.38)
 
+    if qratio > 0.40 and d50 > 8000.0:
+        coverage_target = max(coverage_target, 0.815)
+    if corr < -0.78 and totalpop > 8.0e6:
+        coverage_target = max(coverage_target, 0.815)
     base_count = min(n, max(2, int(np.floor(count_pred + 0.5)) + 10))
     branch_fallback = bool(not ood and qratio > 0.20 and count_pred < 35.0)
     active_count = n if ood else base_count
@@ -914,7 +918,7 @@ def main(src, dst):
     all_peaks_set = set(range(n))
     Q = P[active_list]
 
-    # Build Delaunay + 16-NN candidate graph on active peaks
+    # Build Delaunay + 12-NN candidate graph on active peaks
     pairs = set()
     try:
         for tri in Delaunay(Q).simplices:
@@ -924,7 +928,7 @@ def main(src, dst):
                     pairs.add((a, b))
     except Exception:
         pass
-    _, ind = cKDTree(Q).query(Q, k=min(16, active_count))
+    _, ind = cKDTree(Q).query(Q, k=min(12, active_count))
     for i, row in enumerate(np.atleast_2d(ind)):
         for j in np.atleast_1d(row)[1:]:
             a, b = sorted((active_list[i], active_list[int(j)]))
